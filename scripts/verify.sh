@@ -18,6 +18,31 @@ while IFS= read -r -d '' script; do
   shellcheck "$script"
 done < <(git ls-files -z -- 'scripts/*.sh' .githooks/pre-push)
 
+if ! command -v node >/dev/null 2>&1; then
+  printf '%s\n' "앱 검사에는 Node.js가 필요합니다." >&2
+  exit 1
+fi
+
+while IFS= read -r -d '' javascript; do
+  case "$javascript" in
+    *.js) node --check "$javascript" ;;
+  esac
+done < <(git ls-files -z -- app)
+
+while IFS= read -r -d '' font; do
+  case "$font" in
+    *.woff2)
+      magic=$(od -An -t x1 -N 4 -- "$font" | tr -d ' \n')
+      if [ "$magic" != "774f4632" ]; then
+        printf '%s\n' "woff2 글꼴이 아닙니다: $font" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done < <(git ls-files -z -- app/fonts)
+
+node --test --test-reporter spec app/tests/*.test.js
+
 ruby -ryaml -e '
   form = YAML.safe_load_file(ARGV.fetch(0))
   %w[name description body].each { |key| form.fetch(key) }
