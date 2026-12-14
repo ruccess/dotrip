@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import json
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+from scripts.check_repo import OTTER_ARTWORK_HASHES
+
 CHECK_REPO = Path(__file__).resolve().parents[1] / "scripts" / "check_repo.py"
+APP_TEST_COMMAND = "node --test --test-reporter spec app/tests/*.test.js\n"
 
 
 class CheckRepoTest(unittest.TestCase):
@@ -16,6 +21,18 @@ class CheckRepoTest(unittest.TestCase):
         self.repository = Path(self.temporary_directory.name)
         subprocess.run(
             ["git", "init", "--quiet", str(self.repository)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        source_root = CHECK_REPO.parents[1]
+        for relative_path in OTTER_ARTWORK_HASHES:
+            target = self.repository / relative_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source_root / relative_path, target)
+        subprocess.run(
+            ["git", "add", "--", "assets/otter"],
+            cwd=self.repository,
             check=True,
             capture_output=True,
             text=True,
@@ -46,12 +63,19 @@ class CheckRepoTest(unittest.TestCase):
             check=False,
         )
 
-    def test_allows_current_document_only_repository(self) -> None:
+    def write_app_sources(self, package: str = '{"type": "module"}\n') -> None:
+        self.write_tracked("app/package.json", package)
+        self.write_tracked("app/index.html", "<!doctype html>\n")
+        self.write_tracked("app/js/main.js", "export {}\n")
+        self.write_tracked("app/styles.css", "body{}\n")
+        self.write_tracked("app/tests/flow.test.js", "import test from 'node:test'\n")
+
+    def test_allows_documents_and_approved_artwork(self) -> None:
         self.add_required_documents()
 
         result = self.run_checker()
 
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_rejects_repository_missing_a_required_document(self) -> None:
         self.write_tracked("AGENTS.md", "# Instructions\n")
@@ -61,6 +85,127 @@ class CheckRepoTest(unittest.TestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("CONTEXT.md", result.stdout)
+
+    def test_rejects_replaced_otter_artwork(self) -> None:
+        self.add_required_documents()
+        self.write_tracked("assets/otter/icons/coffee.png", "changed")
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("승인한 수달이 이미지와 다릅니다", result.stdout)
+
+    def test_rejects_incomplete_otter_artwork_set(self) -> None:
+        self.add_required_documents()
+        (self.repository / "assets/otter/poses/walk.png").unlink()
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("수달이 이미지 파일이 없습니다", result.stdout)
+
+    def test_rejects_untracked_artwork_even_if_files_remain_on_disk(self) -> None:
+        self.add_required_documents()
+        subprocess.run(
+            ["git", "rm", "--quiet", "--cached", "-r", "--", "assets/otter"],
+            cwd=self.repository,
+            check=True,
+        )
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("수달이 이미지 파일이 없습니다", result.stdout)
+
+    def test_rejects_unapproved_otter_image(self) -> None:
+        self.add_required_documents()
+        self.write_tracked("assets/otter/poses/draft.png")
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("지원되지 않는 추적 파일", result.stdout)
+
+    def test_rejects_app_sources_without_node_tests(self) -> None:
+        self.add_required_documents()
+        self.write_app_sources()
+        self.write_tracked("scripts/verify.sh", f"#!/bin/sh\n# {APP_TEST_COMMAND}")
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("node --test app/tests", result.stdout)
+
+    def test_rejects_app_package_that_is_not_a_module(self) -> None:
+        self.add_required_documents()
+        self.write_app_sources('{"type": "commonjs"}\n')
+        self.write_tracked("scripts/verify.sh", f"#!/bin/sh\n{APP_TEST_COMMAND}")
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("type을 module", result.stdout)
+
+    def test_rejects_javascript_that_node_test_would_not_run(self) -> None:
+        self.add_required_documents()
+        self.write_app_sources()
+        self.write_tracked("scripts/verify.sh", f"#!/bin/sh\n{APP_TEST_COMMAND}")
+        self.write_tracked("app/tests/support.js", "export {}\n")
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app/tests/support.js", result.stdout)
+
+    def test_rejects_swapped_approved_otter_files(self) -> None:
+        self.add_required_documents()
+        source = self.repository / "assets/otter/poses/walk.png"
+        target = self.repository / "assets/otter/icons/coffee.png"
+        target.write_bytes(source.read_bytes())
+        subprocess.run(
+            ["git", "add", "--", "assets/otter/icons/coffee.png"],
+            cwd=self.repository,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("assets/otter/icons/coffee.png", result.stdout)
+        self.assertIn("승인한 수달이 이미지와 다릅니다", result.stdout)
+
+    def test_rejects_unregistered_file_inside_the_app(self) -> None:
+        self.add_required_documents()
+        self.write_app_sources()
+        self.write_tracked("scripts/verify.sh", f"#!/bin/sh\n{APP_TEST_COMMAND}")
+        self.write_tracked("app/notes.txt", "unchecked\n")
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app/notes.txt", result.stdout)
+        self.assertIn("실제 검증", result.stdout)
+
+    def test_allows_app_sources_when_node_tests_are_registered(self) -> None:
+        self.add_required_documents()
+        self.write_app_sources()
+        self.write_tracked("scripts/verify.sh", f"#!/bin/sh\n{APP_TEST_COMMAND}")
+
+        result = self.run_checker()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_this_repository_registers_app_tests(self) -> None:
+        repository = CHECK_REPO.parents[1]
+        verify = (repository / "scripts" / "verify.sh").read_text(encoding="utf-8")
+        package = json.loads(
+            (repository / "app" / "package.json").read_text(encoding="utf-8")
+        )
+
+        self.assertRegex(verify, r"(?m)^node --test\b[^\n]*\bapp/tests\b")
+        self.assertEqual(package.get("type"), "module")
 
     def test_rejects_unregistered_application_stack_file(self) -> None:
         self.add_required_documents()

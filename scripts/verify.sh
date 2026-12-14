@@ -18,6 +18,19 @@ while IFS= read -r -d '' script; do
   shellcheck "$script"
 done < <(git ls-files -z -- 'scripts/*.sh' .githooks/pre-push)
 
+if ! command -v node >/dev/null 2>&1; then
+  printf '%s\n' "앱 검사에는 Node.js가 필요합니다." >&2
+  exit 1
+fi
+
+while IFS= read -r -d '' javascript; do
+  case "$javascript" in
+    *.js) node --check "$javascript" ;;
+  esac
+done < <(git ls-files -z -- app)
+
+node --test --test-reporter spec app/tests/*.test.js
+
 ruby -ryaml -e '
   form = YAML.safe_load_file(ARGV.fetch(0))
   %w[name description body].each { |key| form.fetch(key) }
