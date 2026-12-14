@@ -133,6 +133,30 @@ test("함께 쓴 돈의 원화 몫을 합치면 총액과 같다", () => {
   assert.equal(present(session, NOW).home.showGross, true)
 })
 
+test("같은 시각에 저장한 장소는 적은 순서대로 핀이 된다", () => {
+  let { session } = startTokyo()
+  session = dispatch(typeAmount(session, "100", NOW), { type: "save-expense" }, NOW)
+  const firstId = activeTrip(session.data).expenses[0].id
+  session = dispatch(session, { type: "open-detail", id: firstId }, NOW)
+  session = dispatch(session, { type: "set-field", field: "detailPlace", value: "먼저" }, NOW)
+  session = dispatch(session, { type: "save-detail" }, NOW)
+  session = dispatch(typeAmount(session, "200", NOW), { type: "save-expense" }, NOW)
+  const secondId = activeTrip(session.data).expenses[1].id
+  session = dispatch(session, { type: "open-detail", id: secondId }, NOW)
+  session = dispatch(session, { type: "set-field", field: "detailPlace", value: "나중" }, NOW)
+  session = dispatch(session, { type: "save-detail" }, NOW)
+  const expenses = activeTrip(session.data).expenses
+  expenses[0].id = "z-later-lexically"
+  expenses[1].id = "a-earlier-lexically"
+
+  const pins = present(dispatch(session, { type: "open-map" }, NOW), NOW).map.pins
+
+  assert.deepEqual(
+    pins.map((pin) => pin.place),
+    ["먼저", "나중"],
+  )
+})
+
 test("장소를 나중에 붙이면 지도에 핀과 조약돌이 생기고 원화는 그대로다", () => {
   let { session } = startTokyo()
   session = dispatch(typeAmount(session, "480", NOW), { type: "save-expense" }, NOW)

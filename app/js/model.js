@@ -39,9 +39,13 @@ export function activeTrip(data) {
 
 export function expensesOnDay(trip, day) {
   return trip.expenses
-    .filter((expense) => dayKey(new Date(expense.at)) === day)
-    .slice()
-    .sort((left, right) => left.at.localeCompare(right.at) || left.id.localeCompare(right.id))
+    .map((expense, index) => ({ expense, index }))
+    .filter(({ expense }) => dayKey(new Date(expense.at)) === day)
+    .sort(
+      (left, right) =>
+        left.expense.at.localeCompare(right.expense.at) || left.index - right.index,
+    )
+    .map(({ expense }) => expense)
 }
 
 export function myShareKrw(expense) {
