@@ -29,6 +29,18 @@ while IFS= read -r -d '' javascript; do
   esac
 done < <(git ls-files -z -- app)
 
+while IFS= read -r -d '' font; do
+  case "$font" in
+    *.woff2)
+      magic=$(od -An -t x1 -N 4 -- "$font" | tr -d ' \n')
+      if [ "$magic" != "774f4632" ]; then
+        printf '%s\n' "woff2 글꼴이 아닙니다: $font" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done < <(git ls-files -z -- app/fonts)
+
 node --test --test-reporter spec app/tests/*.test.js
 
 ruby -ryaml -e '

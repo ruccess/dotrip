@@ -36,6 +36,59 @@ function otterStage(vm) {
   </div>`
 }
 
+function streakChip(camp) {
+  if (!camp) {
+    return ""
+  }
+  const label =
+    camp.streak === 0 ? "불씨 꺼짐" : camp.ember ? `불씨 ${camp.streak}일` : `불꽃 ${camp.streak}일`
+  const state = camp.flame ? "is-flame" : camp.ember ? "is-ember" : "is-out"
+  return `<span class="camp-chip streak ${state}"><i class="flame" aria-hidden="true"></i>${escapeHtml(label)}</span>`
+}
+
+function campStrip(camp) {
+  if (!camp) {
+    return ""
+  }
+  const quest = camp.questDone ? "오늘 기록 3개 달성" : `오늘 기록 ${camp.todayCount}/3`
+  const decor = camp.items.length ? camp.items.join(" · ") : "캠프 꾸미기"
+  const wood =
+    camp.sharedCount > 0
+      ? `<span class="camp-chip is-wood">장작 ${camp.sharedCount}</span>`
+      : ""
+  return `<div class="camp-strip">
+    ${streakChip(camp)}
+    <span class="camp-chip${camp.questDone ? " is-done" : ""}">${escapeHtml(quest)}</span>
+    <span class="camp-chip">조약돌 ${camp.pebbles}</span>
+    <span class="camp-chip">${escapeHtml(decor)}</span>
+    ${wood}
+  </div>`
+}
+
+function campCard(vm) {
+  const camp = vm.camp
+  if (!camp) {
+    return otterStage(vm)
+  }
+  const bubble = vm.notice
+    ? vm.notice
+    : camp.questDone
+      ? "오늘 벌써 3개나 적었네!"
+      : camp.todayCount > 0
+        ? "장작 하나 더 넣었어!"
+        : "모닥불 곁에서 첫 기록을 기다려요."
+  const width = Math.round((camp.xpIn / camp.xpGoal) * 100)
+  return `<section class="camp-card">
+    ${otterStage(vm)}
+    <div class="camp-copy">
+      <p class="bubble">${escapeHtml(bubble)}</p>
+      <p class="level">Lv.${camp.level} ${escapeHtml(camp.levelTitle)}</p>
+      <div class="xp" role="meter" aria-valuemin="0" aria-valuemax="${camp.xpGoal}" aria-valuenow="${camp.xpIn}" aria-label="캠프 경험치"><span style="width:${width}%"></span></div>
+      <p class="xp-label">${camp.xpIn} / ${camp.xpGoal} XP</p>
+    </div>
+  </section>`
+}
+
 function banner(vm) {
   if (!vm.error) {
     return ""
@@ -101,9 +154,10 @@ function renderHome(vm) {
       <button type="button" class="ghost trip-name" data-action="open-trip">${escapeHtml(home.tripName)}</button>
       <button type="button" class="ghost" data-action="open-map">지도</button>
     </header>
+    ${campStrip(vm.camp)}
     ${banner(vm)}
-    ${notice(vm)}
     ${daySwitch(home.dayLabel, home.canGoNext)}
+    ${campCard(vm)}
     <section class="total-card">
       <p class="eyebrow">${home.isToday ? "오늘 내가 쓴 돈" : "이 날 내가 쓴 돈"}</p>
       <p class="today-krw">${escapeHtml(home.todayMineText)}</p>
@@ -111,7 +165,6 @@ function renderHome(vm) {
       ${home.showGross ? `<p class="today-gross">함께 기록한 총액 ${escapeHtml(home.todayGrossText)}</p>` : ""}
       <p class="rate-line"><img src="${EXCHANGE_ICON}" alt="" width="28" height="28"><span>${escapeHtml(home.rateLabel)}</span>${home.rateIsExample ? '<span class="badge">예시</span>' : ""}</p>
     </section>
-    ${otterStage(vm)}
     <div class="log" data-log>${rows}</div>
     ${home.isToday ? "" : '<p class="hint">새 지출은 오늘 기록에 들어가요.</p>'}
     <div class="dock">
@@ -139,14 +192,14 @@ function renderEntry(vm) {
     <header class="topbar">
       <button type="button" class="ghost" data-action="back-home">닫기</button>
       <h1>지출 추가</h1>
-      <span></span>
+      ${streakChip(vm.camp)}
     </header>
     ${banner(vm)}
     <div class="entry-scroll">
       ${otterStage(vm)}
       ${kindSwitch(entry.kind)}
+      ${entry.kind === "shared" ? '<p class="hint">같이 쓰면 장작이 모여요.</p>' : ""}
       ${entry.kind === "shared" ? companionEditor(entry.companions, entry.companionName) : ""}
-      <button type="button" class="textish" data-action="toggle-extra">${entry.showExtra ? "장소·메모 접기" : "장소·메모는 나중에"}</button>
       ${
         entry.showExtra
           ? `<div class="extra">
@@ -157,6 +210,7 @@ function renderEntry(vm) {
       }
     </div>
     <div class="entry-dock">
+      <button type="button" class="textish" data-action="toggle-extra">${entry.showExtra ? "장소·메모 접기" : "장소·메모는 나중에"}</button>
       <p class="amount-row"><output class="amount${entry.amountText ? "" : " is-empty"}">${escapeHtml(amount)}</output><span class="unit">${escapeHtml(entry.unit)}</span></p>
       <p class="krw-preview">${escapeHtml(entry.krwText)}</p>
       ${entry.shareText ? `<p class="share-preview">${escapeHtml(entry.shareText)}</p>` : ""}
@@ -182,7 +236,7 @@ function renderDetail(vm) {
     <header class="topbar">
       <button type="button" class="ghost" data-action="back-home">오늘</button>
       <h1>기록</h1>
-      <span></span>
+      ${streakChip(vm.camp)}
     </header>
     ${banner(vm)}
     <section class="total-card">
@@ -245,6 +299,7 @@ function renderMap(vm) {
       <h1>지도</h1>
       <span></span>
     </header>
+    ${campStrip(vm.camp)}
     ${daySwitch(map.dayLabel, map.canGoNext)}
     ${otterStage(vm)}
     <div class="map-board" data-map>
@@ -278,8 +333,9 @@ function renderTrip(vm) {
     <header class="topbar">
       <button type="button" class="ghost" data-action="back-home">오늘</button>
       <h1>여행</h1>
-      <span></span>
+      ${streakChip(vm.camp)}
     </header>
+    ${campStrip(vm.camp)}
     ${banner(vm)}
     <div class="entry-scroll">
       <label class="field"><span>여행 이름</span><input data-field="rename" value="${escapeHtml(trip.name)}" maxlength="40" data-enter="save-name" autocomplete="off"></label>
@@ -355,5 +411,18 @@ function renderScreen(vm) {
 }
 
 export function renderApp(vm) {
-  return `<div class="app-shell">${renderScreen(vm)}</div>`
+  return `<div class="app-shell">
+    <div class="forest" aria-hidden="true">
+      <span class="moon"></span>
+      <span class="glow"></span>
+      <span class="pine p1"></span>
+      <span class="pine p2"></span>
+      <span class="pine p3"></span>
+      <span class="pine p4"></span>
+      <span class="firefly a"></span>
+      <span class="firefly b"></span>
+      <span class="firefly c"></span>
+    </div>
+    ${renderScreen(vm)}
+  </div>`
 }

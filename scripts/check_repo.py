@@ -57,6 +57,12 @@ def is_app_path(path: str) -> bool:
         and path.count("/") == 2
     ):
         return True
+    if (
+        path.startswith("app/fonts/")
+        and path.endswith(".woff2")
+        and path.count("/") == 2
+    ):
+        return True
     return (
         path.startswith("app/")
         and path.count("/") == 1

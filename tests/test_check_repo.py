@@ -176,6 +176,17 @@ class CheckRepoTest(unittest.TestCase):
         self.assertIn("assets/otter/icons/coffee.png", result.stdout)
         self.assertIn("승인한 수달이 이미지와 다릅니다", result.stdout)
 
+    def test_rejects_font_file_outside_the_font_directory(self) -> None:
+        self.add_required_documents()
+        self.write_app_sources()
+        self.write_tracked("scripts/verify.sh", f"#!/bin/sh\n{APP_TEST_COMMAND}")
+        self.write_tracked("app/theme.woff2", "not-a-font")
+
+        result = self.run_checker()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app/theme.woff2", result.stdout)
+
     def test_rejects_unregistered_file_inside_the_app(self) -> None:
         self.add_required_documents()
         self.write_app_sources()

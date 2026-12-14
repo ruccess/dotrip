@@ -16,6 +16,7 @@ import {
   expensesOnDay,
   myShareKrw,
   rateLabel,
+  shiftDay,
 } from "./model.js"
 
 const PIN_SLOTS = [
@@ -70,6 +71,50 @@ function otterPose(session) {
   return "walk"
 }
 
+const LEVEL_XP = 100
+
+function campStats(trip, now) {
+  const today = dayKey(now)
+  const recorded = new Set(trip.expenses.map((expense) => dayKey(new Date(expense.at))))
+  const todayHas = recorded.has(today)
+  let cursor = todayHas ? today : shiftDay(today, -1)
+  let streak = 0
+  while (recorded.has(cursor)) {
+    streak += 1
+    cursor = shiftDay(cursor, -1)
+  }
+  const ember = !todayHas && streak > 0
+  const todays = expensesOnDay(trip, today)
+  const pebbles = trip.expenses.filter((expense) => expense.place).length
+  const xp = trip.expenses.length * 20 + pebbles * 10
+  const level = Math.floor(xp / LEVEL_XP) + 1
+  const titles = ["캠프 지킴이", "모닥불 지킴이", "숲속 안내자"]
+  const items = []
+  if (pebbles >= 1) {
+    items.push("랜턴")
+  }
+  if (pebbles >= 3) {
+    items.push("텐트")
+  }
+  if (pebbles >= 6) {
+    items.push("담요")
+  }
+  return {
+    streak,
+    ember,
+    flame: todayHas && streak > 0,
+    todayCount: todays.length,
+    questDone: todays.length >= 3,
+    sharedCount: todays.filter((expense) => expense.kind === "shared").length,
+    pebbles,
+    level,
+    levelTitle: titles[Math.min(titles.length - 1, Math.floor((level - 1) / 3))],
+    xpIn: xp % LEVEL_XP,
+    xpGoal: LEVEL_XP,
+    items,
+  }
+}
+
 function companionName(trip, id) {
   if (id === ME) {
     return "나"
@@ -119,6 +164,8 @@ export function present(session, now) {
   if (!trip || screen === "welcome" || screen === "create") {
     return view
   }
+
+  view.camp = campStats(trip, now)
 
   const currency = currencyByCode(trip.currency)
   const todays = expensesOnDay(trip, session.day)

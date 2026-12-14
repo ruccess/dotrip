@@ -78,6 +78,9 @@ test("동행과 장소 없이 480엔을 저장하면 오늘 기록과 다시 열
   assert.match(html, /480엔/)
   assert.match(html, /stamp-receipt\.png/)
   assert.match(html, /topbar spread/)
+  assert.match(html, /불꽃 1일/)
+  assert.match(html, /오늘 기록 1\/3/)
+  assert.match(html, /캠프 지킴이/)
   assert.equal(actionInsideOtterStage(html), false)
   assert.doesNotMatch(html, /data-action="open-entry"[^>]*disabled/)
 
